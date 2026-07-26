@@ -1,0 +1,168 @@
+{
+  "info": {
+    "name": "NutriPulse API",
+    "description": "Test collection for the NutriPulse backend (search, menu, score, cart/add).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:4000" },
+    { "key": "restaurantId", "value": "332614" },
+    { "key": "menuItemId", "value": "175008800" }
+  ],
+  "item": [
+    {
+      "name": "1. Search Restaurants",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/search?query=biryani",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "search"],
+          "query": [{ "key": "query", "value": "biryani" }]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "if (body.restaurants && body.restaurants.length) {",
+              "  pm.collectionVariables.set('restaurantId', body.restaurants[0].id);",
+              "  console.log('Captured restaurantId:', body.restaurants[0].id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "2. Get Restaurant Menu (simplified)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/menu/{{restaurantId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "menu", "{{restaurantId}}"]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('menu is an array', () => Array.isArray(body.menu));",
+              "if (body.menu && body.menu.length) {",
+              "  pm.collectionVariables.set('menuItemId', body.menu[0].id);",
+              "  pm.collectionVariables.set('lastMenu', JSON.stringify(body.menu.slice(0, 15)));",
+              "  console.log('Captured menuItemId:', body.menu[0].id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "3. Score Cart (AI recommendation)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"restaurantName\": \"Charcoal Eats - Biryani & Beyond\",\n  \"restaurantId\": \"{{restaurantId}}\",\n  \"items\": [\n    {\n      \"id\": \"{{menuItemId}}\",\n      \"name\": \"Paneer Tikka (3 Pcs)\",\n      \"price\": 189,\n      \"quantity\": 1\n    }\n  ],\n  \"menu\": {{lastMenu}}\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/score",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "score"]
+        },
+        "description": "Run request #2 first so {{lastMenu}} and {{menuItemId}} are populated from a real menu. The 'menu' field must be an array of {id, name, description, price, isVeg} objects."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('has healthScore', () => typeof body.healthScore === 'number');",
+              "pm.test('has recommendation.menuItemId', () => !!body.recommendation && !!body.recommendation.menuItemId);",
+              "if (body.recommendation && body.recommendation.menuItemId) {",
+              "  pm.collectionVariables.set('menuItemId', body.recommendation.menuItemId);",
+              "  console.log('Captured recommended menuItemId:', body.recommendation.menuItemId);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "4. Add Item to Cart",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"restaurantId\": \"{{restaurantId}}\",\n  \"menuItemId\": \"{{menuItemId}}\",\n  \"quantity\": 1\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/cart/add",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "cart", "add"]
+        },
+        "description": "Adds the AI-recommended item (or any menuItemId) to the real Swiggy cart. This performs a live write against your Swiggy account."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('status is 200', () => pm.response.to.have.status(200));"]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "5. Error case - score with missing items",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"restaurantName\": \"Test\",\n  \"restaurantId\": \"123\",\n  \"items\": [],\n  \"menu\": []\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/score",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "score"]
+        },
+        "description": "Should return 400 with { error: 'items must be a non-empty array' } from the centralized error handler."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 400', () => pm.response.to.have.status(400));",
+              "pm.test('has error message', () => !!pm.response.json().error);"
+            ]
+          }
+        }
+      ],
+      "response": []
+    }
+  ]
+}
